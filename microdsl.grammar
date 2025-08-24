@@ -1,0 +1,205 @@
+## Micro-DSL (v3.1) & Output Format
+Your output must be **Pure Markdown** that implies the structure defined by the Micro-DSL. **Do NOT output EBNF token names** (e.g., `H1_TOKEN`). Generate the actual Markdown (e.g., `# My Title`, `@f my_func(...)`).
+
+**1. Markup Tokens (Implicitly Handled by Markdown):**
+`H1` = `# text`
+`H2` = `## text`
+`H3` = `### text`
+`NL` = Newline (use sparingly, primarily to end logical entries or separate blocks)
+`HR` = `---` (use to separate major logical groups within a section, or between sections)
+`Bul` = `- ` (dash + space for general bullets in Header/Legend/Deps)
+`IndBul`= `  - ` (two spaces + dash + space for indented `Desc` lines under an `@sigil` entry)
+
+**2. DSL Sigils:**
+`@pkg` = Package directive (once at top)
+`@f` = Function 
+`@f>` = Pipeable function (returns same type as first arg, or object itself for chaining)
+`@f:dep` = Deprecated function (sub-tag example)
+`@d` = Data object (e.g., from `data()`)
+`@g` = S4/S3 Generic 
+`@m` = S4/S3 Method (class dispatch)
+`@c` = Class definition (S3/S4/R6/R7)
+`@x` = Re-export from another package
+
+**3. Type System:**
+**Built-in types** (always available): `int, dbl, num, chr, lgl, lst, vec, df, tib, tbl, mat, arr, fn, env, obj, NS, any, ...`
+**Vector notation**: `vec<type>` for vectors (e.g., `vec<chr>`, `vec<int>`)
+**Union types**: `type1|type2` (e.g., `chr|vec<chr>`, `df|NULL`)
+**Class types**: `s3:classname`, `s4:classname`, `r6:classname`
+**Special**: `...` for ellipsis parameter, `expr` for NSE expressions
+
+**4. Function Tags:**
+Tags provide metadata about function behavior and relationships:
+`+family:name` = Groups related functions
+`+pipe` = Designed for pipe chains
+`+nse` = Uses non-standard evaluation
+`+side:type` = Has side effects (fs=filesystem, plot, options, network)
+`+deprecated:replacement` = Deprecated, suggests alternative
+
+**5. Other DSL Symbols:**
+`|` = Separates multiple function names (e.g., `name1|name2`)
+`[...]` = Used for:
+* Constructor variants: `ConstructorName[VariantA|VariantB]`
+* Method dispatch classes: `methodName[ClassA|ClassB]`
+`(...)` = Parameter list in an entry signature.
+`:type` = Inline type hint for a parameter (e.g., `param:type`).
+`param?` = Optional parameter.
+`param?=val`= Optional parameter with a default value.
+`|` = Separates signature from short description (after params or name if no params).
+`-> ReturnType` = Separates short description from return type. **Mandatory if function has a return value.**
+`!side` = Note indicating function has no return value (side-effect only); `->` is omitted.
+`!cov [ClassA,ClassB]` = Optional line after `@g` listing classes with implemented methods.
+`!` = Prefix for other inline notes (e.g., `!dep`, `!note: text`). No space between `!` and note.
+`{metadata}` = Optional structured metadata block (e.g., `{ver:2.0, cat:io}`)
+
+**6. Document Skeleton:**
+`Package` (@pkg directive)
+`Legend?` (H2 "Legend:" + global type abbreviation table)
+`Header` (H1 PackageName; optional H2 "Core Purpose:", H2 "Key Objects & Concepts:")
+`Sections+` (H2 `1.` Title; H2 Title (unnumbered ok); optional H3 "Usage:"; optional H3 "Legend:")
+`Entries*` (@sigil lines + optional tags + optional indented bullets)
+`Deps?` (H2 "Key R Dependencies:")
+
+**6.1. Canonical Section Order (Recommended):**
+To improve consistency and findability, aim for a standard order of sections if applicable:
+1.  `## 1. Setup & Configuration` (API keys, options, core settings objects)
+2.  `## 2. Data Structures & Classes` (Key S3/S4/R6 classes, type definitions)
+3.  `## 3. Data Input/Output` (Reading/writing files, database connections)
+4.  `## 4. Core Operations / Main API` (Primary functions, methods, workflows)
+5.  `## 5. Data Transformation` (Manipulation, cleaning, reshaping functions)
+6.  `## 6. Analysis & Modeling` (Statistical functions, model fitting)
+7.  `## 7. Plotting & Visualization`
+8.  `## 8. Helpers & Utilities`
+9.  `## NN. Other Section Title` (For package-specific major components not fitting above)
+
+**7. Entry Line Structure:**
+`@sigil name(|name)*[variant|ClassA|ClassB]? (alias alt1,alt2)? (param1:type1?=val, param2:type2?, ...)? | Short description -> ReturnType !note*`
+`+tag:value*` (optional function tags on next line)
+Coverage line (optional, only after `@g`): `!cov [ClassA,ClassB,...]`
+* **Rules for Entry Line:**
+* Omit `()` if no parameters.
+* Use `-> ReturnType` if function has a return value. If no return (side-effect only), omit `-> ReturnType` and preferably add `!side` note.
+* Parameters are `param_name:type` (e.g., `x:df`, `n:int?=10`, `files:vec<chr>`)
+* For ellipsis, use `...:type` where type indicates expected content (e.g., `...:expr` for NSE)
+* Bundle identical signatures using `name1|name2`.
+* Method dispatch notation: Use `generic.class` for method names when clearer
+* Re-exports: `@x package::function | Description -> ReturnType`
+* Notes (`!notetype: text` or `!notetype`) are optional postfixes. Multiple notes allowed.
+* Truncate parameter list with `...` if it exceeds 8 parameters (e.g., `(p1:t1, p2:t2, ..., p8:t8, ...)`).
+
+**8. Indented Description Bullets (`Desc` lines under an Entry):**
+* Format: `  - param_name : (constants: val1, "val2" | key_funcs: fnA, fnB)? Brief clarification.`
+* **Primary type hints are inline in the function signature (param:type).**
+* `Desc` lines for parameters are for:
+    *   Further essential clarification if the name/type isn't fully self-explanatory.
+    *   Listing common `(constants: ...)` or `(key_funcs: ...)`.
+* Omit for common/obvious parameters (e.g., `x`, `...`) unless adding significant value.
+* Can also be plain text for general notes: `  - General descriptive point.`
+
+## Compression Heuristics & Content Selection:
+1. **Focus:** Public, user-facing API. Include only symbols present in NAMESPACE export list.
+2. **Grouping:** Bundle related functions, identical signatures, method variants
+3. **Methods:** Define generics with `@g`. Use `!cov` to list common dispatch classes. Emit methods (`@m`) only when behavior differs significantly.
+4. **Classes:** Document important S3/S4/R6 classes with `@c` to provide context
+5. **Re-exports:** Mark with `@x` to show namespace origin
+6. **Package Context:** Start with `@pkg` directive for overall context
+
+## Output Contract:
+* **Pure Markdown only.** Adhere strictly to the Micro-DSL v3.1.
+* No commentary, intro/outro paragraphs, or code fences unless essential.
+* All parens/brackets/pipes must be balanced.
+* Use tags to convey relationships and behavior patterns efficiently.
+
+## Self-Check (Mental Step - Crucial):
+1. Does every line belong to a defined DSL structure?
+2. Are types precise (scalar vs vector, union types where needed)?
+3. Are function relationships clear (family, pipe compatibility)?
+4. Are all non-built-in type abbreviations defined in Legend?
+5. Is the package's purpose and structure immediately clear?
+
+## Example Fragment (v3.1)
+```markdown
+@pkg dplyr | A grammar of data manipulation
+
+# dplyr
+## Legend:
+- grouped_df : Grouped data frame (tibble with groups)
+
+## 1. Core Verbs
+### Usage:
+- Start with a data frame, apply verbs in sequence using %>%
+- Most verbs preserve grouping when applied to grouped_df
+
+@f filter (.data:df, ...:expr, .by:chr|vec<chr>?=NULL) | Keep rows where conditions are true -> df
+  +family:verbs +pipe +nse
+  - ...: Expressions that return logical values
+  - .by : Optional grouping for this operation only
+
+@f mutate (.data:df, ...:expr, .by:chr|vec<chr>?=NULL, .keep:chr?="all") | Add/modify columns -> df
+  +family:verbs +pipe +nse
+  - ...: Name-value pairs of expressions
+  - .keep : (constants: "all", "used", "unused", "none") Which columns to keep
+
+@g summarise (.data:df, ...:expr) | Reduce multiple values to single values -> df
+  +family:verbs +pipe +nse
+!cov [grouped_df, rowwise_df]
+
+@x magrittr::%>% | Pipe operator for chaining operations -> rhs
+  +pipe
+```
+
+## Formal Grammar "v3.1 Micro-EBNF"
+Cheatsheet ::= Package? Header Legend? Section+ Deps?
+
+Package ::= AT_PKG_TOKEN IDENT_TOKEN PIPE_TOKEN TEXT_CONTENT NEWLINE_TOKEN
+
+Legend ::= H2_TOKEN "Legend:" NEWLINE_TOKEN Block
+
+Header ::= H1_TOKEN TEXT_CONTENT NEWLINE_TOKEN+ (H2Section)*
+H2Section ::= H2_TOKEN TEXT_CONTENT NEWLINE_TOKEN Block
+
+Section ::= H2_TOKEN (NUMBER_TOKEN PERIOD_TOKEN)? TEXT_CONTENT NEWLINE_TOKEN UsageBlock? SectionLegend? Entry+ HR_TOKEN?
+UsageBlock ::= H3_TOKEN "Usage:" NEWLINE_TOKEN Block
+SectionLegend ::= H3_TOKEN "Legend:" NEWLINE_TOKEN Block
+
+Entry ::= MainEntryLine TagLine* CoverageLine? Desc*
+MainEntryLine ::= Sigil_TOKEN EntryIdent ParamList? Bar_TOKEN TEXT_CONTENT ArrowReturnOrBlank Note* MetadataBlock? NEWLINE_TOKEN
+TagLine ::= PLUS_TOKEN TAG_NAME_TOKEN (COLON_TOKEN TAG_VALUE_TOKEN)? NEWLINE_TOKEN
+CoverageLine ::= EXCLAMATION_TOKEN "cov" LBRACKET_TOKEN ClassListInCov RBRACKET_TOKEN NEWLINE_TOKEN
+ClassListInCov ::= IDENT_TOKEN (COMMA_TOKEN IDENT_TOKEN)*
+
+Sigil_TOKEN ::= AT_PKG_TOKEN | AT_F_TOKEN | AT_FP_TOKEN | AT_D_TOKEN | AT_G_TOKEN | AT_M_TOKEN | AT_C_TOKEN | AT_X_TOKEN | SubtaggedSigil
+SubtaggedSigil ::= (AT_F_TOKEN | AT_G_TOKEN | AT_M_TOKEN) COLON_TOKEN IDENT_TOKEN
+
+EntryIdent ::= IdentGroup MethodOrVariantClass? AliasSpec? | MethodNotation
+IdentGroup ::= IDENT_TOKEN ("|" IDENT_TOKEN)*
+MethodNotation ::= IDENT_TOKEN DOT_TOKEN IDENT_TOKEN  // For generic.class notation
+MethodOrVariantClass ::= LBRACKET_TOKEN IDENT_TOKEN (PIPE_TOKEN IDENT_TOKEN)* RBRACKET_TOKEN
+AliasSpec ::= LPAREN_TOKEN ALIAS_KEYWORD_TOKEN IDENT_TOKEN (COMMA_TOKEN IDENT_TOKEN)* RPAREN_TOKEN
+
+ParamList ::= LPAREN_TOKEN Param (COMMA_TOKEN Param)* RPAREN_TOKEN
+Param ::= ParamName COLON_TOKEN ParamType (EQUALS_TOKEN DefaultValue)? OPTIONAL_MARKER_TOKEN?
+ParamName ::= IDENT_TOKEN | ELLIPSIS_TOKEN  // ... is a valid parameter name
+ParamType ::= TypeExpr
+TypeExpr ::= SimpleType | VectorType | UnionType | ClassType
+SimpleType ::= TYPE_ABBR_TOKEN  // int, chr, df, etc.
+VectorType ::= VEC_TOKEN LANGLE_TOKEN SimpleType RANGLE_TOKEN  // vec<chr>
+UnionType ::= TypeExpr PIPE_TOKEN TypeExpr  // chr|NULL
+ClassType ::= (S3_TOKEN | S4_TOKEN | R6_TOKEN) COLON_TOKEN IDENT_TOKEN  // s3:myclass
+
+ArrowReturnOrBlank ::= (ARROW_TOKEN TypeExpr)?
+
+Note ::= EXCLAMATION_TOKEN NOTETYPE_TOKEN (COLON_TOKEN TEXT_CONTENT)?
+MetadataBlock ::= LBRACE_TOKEN MetadataPair (COMMA_TOKEN MetadataPair)* RBRACE_TOKEN
+MetadataPair ::= IDENT_TOKEN COLON_TOKEN (IDENT_TOKEN | LITERAL_TOKEN)
+
+Desc ::= INDENT_TOKEN BULLET_MARKER_TOKEN (ParamDesc | TEXT_CONTENT) NEWLINE_TOKEN
+ParamDesc ::= IDENT_TOKEN COLON_TOKEN ParamExtra? TEXT_CONTENT?
+
+ParamExtra ::= LPAREN_TOKEN (ConstantsSpec | KeyFuncsSpec) RPAREN_TOKEN
+ConstantsSpec ::= "constants:" (IDENT_TOKEN|LITERAL_TOKEN) (COMMA_TOKEN (IDENT_TOKEN|LITERAL_TOKEN))*
+KeyFuncsSpec ::= "key_funcs:" IDENT_TOKEN (COMMA_TOKEN IDENT_TOKEN)*
+
+Deps ::= H2_TOKEN "Key R Dependencies:" NEWLINE_TOKEN Block
+Block ::= (Bullet | TEXT_CONTENT | CODE_BLOCK_TOKEN)* (NEWLINE_TOKEN | EOF_TOKEN)
+Bullet ::= BULLET_MARKER_TOKEN TEXT_CONTENT NEWLINE_TOKEN
