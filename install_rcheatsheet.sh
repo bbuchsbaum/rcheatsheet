@@ -7,6 +7,8 @@ set -e # Exit immediately if a command exits with a non-zero status.
 SOURCE_SCRIPT="rcheatsheet.py"
 SOURCE_PROMPT="microdsl_prompt.md"
 SOURCE_GRAMMAR="microdsl.grammar"
+SOURCE_PROMPT_V34="microdsl_v3.4_source_prompt.md"
+SOURCE_GRAMMAR_V34="microdsl_v3.4_source.grammar"
 SOURCE_ENV=".env"
 
 # Define target directories and final script name
@@ -56,6 +58,21 @@ echo "Prompt file installed."
 echo "Copying ${SOURCE_GRAMMAR} to ${TARGET_GRAMMAR_PATH}..."
 cp "${SOURCE_GRAMMAR}" "${TARGET_GRAMMAR_PATH}"
 echo "Grammar file installed."
+
+# Copy v3.4 files if they exist
+if [ -f "${SOURCE_PROMPT_V34}" ]; then
+    TARGET_PROMPT_V34_PATH="${TARGET_CONFIG_DIR}/${SOURCE_PROMPT_V34}"
+    echo "Copying ${SOURCE_PROMPT_V34} to ${TARGET_PROMPT_V34_PATH}..."
+    cp "${SOURCE_PROMPT_V34}" "${TARGET_PROMPT_V34_PATH}"
+    echo "v3.4 prompt file installed."
+fi
+
+if [ -f "${SOURCE_GRAMMAR_V34}" ]; then
+    TARGET_GRAMMAR_V34_PATH="${TARGET_CONFIG_DIR}/${SOURCE_GRAMMAR_V34}"
+    echo "Copying ${SOURCE_GRAMMAR_V34} to ${TARGET_GRAMMAR_V34_PATH}..."
+    cp "${SOURCE_GRAMMAR_V34}" "${TARGET_GRAMMAR_V34_PATH}"
+    echo "v3.4 grammar file installed."
+fi
 
 # Copy .env file if it exists
 TARGET_ENV_PATH="${TARGET_CONFIG_DIR}/${SOURCE_ENV}"
