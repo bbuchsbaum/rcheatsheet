@@ -1333,15 +1333,112 @@ def load_v34_config() -> Tuple[str, str, str]:
         "\n".join(f"  - {p[0]}" for p in search_locations)
     )
 
+def get_verbosity_instructions(level: int) -> str:
+    """Generate verbosity-specific instructions based on level 1-10."""
+    
+    if level <= 2:
+        # Minimal
+        return """
+**VERBOSITY LEVEL {level} - MINIMAL**
+- Include ONLY function signatures and return types
+- NO semantic annotations (@controls, @purpose, etc.)
+- NO parameter descriptions beyond type
+- Include only essential metadata: +family, +pipe
+- Skip constraint definitions unless absolutely critical
+- Target ≤ 150 lines
+- Use shortest possible descriptions (3-5 words max)
+""".format(level=level)
+    
+    elif level <= 4:
+        # Concise (default range)
+        return """
+**VERBOSITY LEVEL {level} - CONCISE**
+- Include function signatures with brief descriptions
+- Add only critical semantic annotations (@requires for important preconditions)
+- Include key metadata tags: +family, +pipe, +side, +nse
+- Include constraint definitions for enums and ranges
+- Target ≤ 250 lines
+- Keep descriptions concise (5-10 words)
+""".format(level=level)
+    
+    elif level <= 6:
+        # Standard
+        return """
+**VERBOSITY LEVEL {level} - STANDARD**
+- Include function signatures with clear descriptions
+- Add semantic annotations: @purpose, @controls, @requires
+- Include performance hints: +perf:O(...), +mem, +compute
+- Add @example values for complex parameters
+- Include @default-reason where helpful
+- Target ≤ 350 lines
+- Use descriptive text (10-15 words where needed)
+""".format(level=level)
+    
+    elif level <= 8:
+        # Detailed
+        return """
+**VERBOSITY LEVEL {level} - DETAILED**
+- Include comprehensive function descriptions
+- Full semantic annotations for all non-trivial parameters
+- Add @when conditions and @implies consequences
+- Include 3-4 line code examples for complex functions
+- Detailed side-effect descriptions with sub-facets
+- Add @validates constraints for all validations
+- Include +calls and +wraps for implementation details
+- Target ≤ 450 lines
+- Provide explanatory descriptions (15-20 words)
+""".format(level=level)
+    
+    else:
+        # Comprehensive (9-10)
+        return """
+**VERBOSITY LEVEL {level} - COMPREHENSIVE**
+- Maximum detail for all functions and parameters
+- Complete semantic annotations including @cached, @lazy, @immutable
+- Include algorithm descriptions in comments for complex functions
+- Full code examples (up to 6 lines) for non-trivial usage
+- Detailed @requires conditions with rationale
+- Complete lifecycle annotations (@lifecycle:stage)
+- Include implementation notes where insightful
+- Add @units, @affects, @validates for all applicable parameters
+- Target ≤ 600 lines (or more if needed for completeness)
+- Use fully explanatory descriptions
+- For complex algorithmic functions, include a brief explanation of the algorithm
+""".format(level=level)
+
+def get_verbosity_budget(level: int) -> Tuple[int, int]:
+    """Get line and token budgets based on verbosity level."""
+    # Scale linearly from minimal to comprehensive
+    base_lines = 150
+    base_tokens = 1500
+    
+    lines = base_lines + (level - 1) * 50  # 150 to 600 lines
+    tokens = base_tokens + (level - 1) * 500  # 1500 to 6000 tokens
+    
+    return lines, tokens
+
 def generate_source_cheatsheet(
     pkg_name: str,
     pkg_code: str,
     model: str,
     temperature: float,
-    max_tokens: int
+    max_tokens: int,
+    verbosity: int = 3
 ) -> str:
     """Generate v3.4 source format cheatsheet."""
     prompt_template, grammar, version = load_v34_config()
+    
+    # Get verbosity-specific instructions and budget
+    verbosity_instructions = get_verbosity_instructions(verbosity)
+    lines_budget, tokens_budget = get_verbosity_budget(verbosity)
+    
+    # Update the budget in the prompt based on verbosity
+    prompt_template = prompt_template.replace("≤ 250 lines", f"≤ {lines_budget} lines")
+    prompt_template = prompt_template.replace("≤ 2,500 tokens", f"≤ {tokens_budget} tokens")
+    
+    # Add verbosity instructions after the output contract section
+    prompt_template = prompt_template.replace("**Cheatsheet size**", 
+                                             f"{verbosity_instructions}\n**Cheatsheet size**")
     
     # Build prompt - handle format string issues
     try:
@@ -1377,10 +1474,23 @@ def generate_enhanced_cheatsheet(
     pkg_info: Dict[str, Any],
     model: str,
     temperature: float,
-    max_tokens: int
+    max_tokens: int,
+    verbosity: int = 3
 ) -> str:
     """Generate v3.4 source format cheatsheet with enhanced information."""
     prompt_template, grammar, version = load_v34_config()
+    
+    # Get verbosity-specific instructions and budget
+    verbosity_instructions = get_verbosity_instructions(verbosity)
+    lines_budget, tokens_budget = get_verbosity_budget(verbosity)
+    
+    # Update the budget in the prompt based on verbosity
+    prompt_template = prompt_template.replace("≤ 250 lines", f"≤ {lines_budget} lines")
+    prompt_template = prompt_template.replace("≤ 2,500 tokens", f"≤ {tokens_budget} tokens")
+    
+    # Add verbosity instructions after the output contract section
+    prompt_template = prompt_template.replace("**Cheatsheet size**", 
+                                             f"{verbosity_instructions}\n**Cheatsheet size**")
     
     # Build prompt with enhanced context
     try:
@@ -1533,6 +1643,11 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
     p.add_argument("--no-grammar", action="store_true",
                    help="Exclude the Micro-DSL grammar from the output file")
     
+    # Verbosity control
+    p.add_argument("--verbosity", type=int, default=3,
+                   choices=range(1, 11), metavar="{1-10}",
+                   help="Detail level (1=minimal, 3=default, 10=comprehensive)")
+    
     return p.parse_args(argv)
 
 def main(argv: List[str] | None = None) -> None:
@@ -1583,10 +1698,16 @@ def main(argv: List[str] | None = None) -> None:
         # Gather enhanced package information
         pkg_info = gather_enhanced_package_info(pkg_path, args.max_files)
         
+        # Adjust max_tokens based on verbosity if not explicitly set
+        max_tokens = args.max_tokens
+        if args.max_tokens == 16384:  # Default value
+            _, tokens_budget = get_verbosity_budget(args.verbosity)
+            max_tokens = min(tokens_budget * 2, 32768)  # Give LLM room but cap at 32k
+        
         # Generate source format cheatsheet with enhanced info
         source_dsl = generate_enhanced_cheatsheet(
             pkg_name, pkg_info, args.model,
-            args.temperature, args.max_tokens
+            args.temperature, max_tokens, args.verbosity
         )
         
         if not source_dsl:
